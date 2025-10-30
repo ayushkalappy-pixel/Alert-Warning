@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WARNING — Mobile</title>
+  <style>
+    :root{
+      --bg1: #ff1a1a;
+      --bg2: #330000;
+      --text-color: #ffffff;
+      --fade-duration: 450ms;
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      -webkit-text-size-adjust:100%;
+    }
+
+    /* layout */
+    .wrap{
+      height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:var(--bg2);
+      transition: background var(--fade-duration) ease;
+      text-align:center;
+      padding:18px;
+      box-sizing:border-box;
+    }
+
+    /* default non-warning content (for desktop or before activation) */
+    .intro{
+      max-width:720px;
+      color:#222;
+      background: #fff;
+      border-radius:12px;
+      padding:18px;
+      box-shadow:0 6px 30px rgba(0,0,0,0.15);
+    }
+
+    /* big warning style */
+    .warning {
+      display:none;
+      flex-direction:column;
+      gap:18px;
+      width:100%;
+      height:100%;
+      justify-content:center;
+      align-items:center;
+    }
+    .warning .badge {
+      font-size: min(16vw, 84px);
+      font-weight:900;
+      letter-spacing:2px;
+      color:var(--text-color);
+      text-shadow:0 6px 18px rgba(0,0,0,0.35);
+    }
+    .warning .line {
+      font-size: min(5.5vw, 22px);
+      color:var(--text-color);
+      opacity:0.95;
+      font-weight:700;
+    }
+
+    /* flash animation for background */
+    @keyframes flashBg {
+      0%   { background: var(--bg2); }
+      30%  { background: var(--bg1); }
+      60%  { background: var(--bg2); }
+      100% { background: var(--bg1); }
+    }
+
+    /* blinking text (optional) */
+    @keyframes pulseText {
+      0% { transform: scale(1); opacity:1; }
+      50% { transform: scale(1.06); opacity:0.95; }
+      100% { transform: scale(1); opacity:1; }
+    }
+
+    /* control bar */
+    .controls{
+      position:fixed;
+      left:12px;
+      right:12px;
+      bottom:18px;
+      display:flex;
+      gap:12px;
+      justify-content:center;
+      z-index:40;
+    }
+    button{
+      border:0;
+      padding:12px 16px;
+      font-size:16px;
+      border-radius:10px;
+      font-weight:700;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+    }
+    .btn-activate{ background:#ff3b3b; color:#fff; }
+    .btn-stop{ background:#222; color:#fff; }
+    .btn-mini{ background:#fff; color:#222; }
+
+    /* mobile-only hint */
+    .mobile-only {
+      display:none;
+      font-size:14px;
+      color:#fff;
+      opacity:0.9;
+      margin-top:6px;
+    }
+
+    /* show intro on large screens to encourage mobile use */
+    @media (min-width:720px){
+      .wrap{ background: linear-gradient(180deg,#ffeeee,#fff7f7); }
+      .intro{ display:block; }
+      .mobile-only{ display:block; color:#111; opacity:0.9; }
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap" class="wrap">
+    <!-- Intro shown on desktop / before activation -->
+    <div id="intro" class="intro" style="display:none;">
+      <h2 style="margin:0 0 8px 0">Open this page on your <strong>phone</strong></h2>
+      <p style="margin:0 0 6px 0; color:#444">This demo is designed to run on mobile browsers. For best results open on your phone and tap <strong>Activate Warning</strong> to allow sound, vibration and fullscreen.</p>
+      <p style="margin:0; color:#666">If you still want to try on desktop, click activate — but some features may not work due to browser restrictions.</p>
+      <div style="margin-top:12px; display:flex; gap:8px; justify-content:center">
+        <button class="btn-mini" id="forceMobileHint">Continue anyway</button>
+      </div>
+    </div>
+
+    <!-- Warning content -->
+    <div id="warning" class="warning" aria-hidden="true">
+      <div class="badge" id="badge">⚠️ WARNING ⚠️</div>
+      <div class="line">Train Approaching — Stay Clear</div>
+      <div class="mobile-only" id="mobileHint">Tap ACTIVATE to enable vibration & fullscreen</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="activate" class="btn-activate">Activate Warning</button>
+    <button id="stop" class="btn-stop" style="display:none">Stop</button>
+    <button id="download" class="btn-mini" title="Save this file">Save</button>
+  </div>
+
+  <audio id="beep" preload="auto">
+    <!-- small beep tone generated via data URI (short) -->
+    <source src="data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=" type="audio/wav">
+    <!-- fallback: silence -->
+  </audio>
+
+  <script>
+    // mobile detection (simple)
+    function isMobile(){
+      return /Mobi|Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth <= 720;
+    }
+
+    const wrap = document.getElementById('wrap');
+    const intro = document.getElementById('intro');
+    const warning = document.getElementById('warning');
+    const activateBtn = document.getElementById('activate');
+    const stopBtn = document.getElementById('stop');
+    const beep = document.getElementById('beep');
+
+    // initial UI
+    if(!isMobile()){
+      intro.style.display='block';
+      warning.style.display='none';
+    } else {
+      intro.style.display='none';
+      warning.style.display='flex';
+    }
+
+    let active = false;
+    let animId = null;
+
+    function startWarning(){
+      if(active) return;
+      active = true;
+      // show warning panel
+      intro.style.display='none';
+      warning.style.display='flex';
+      warning.setAttribute('aria-hidden','false');
+
+      // start CSS background flashing using inline animation
+      wrap.style.animation = 'flashBg 0.9s linear infinite';
+
+      // small text pulse
+      document.getElementById('badge').style.animation = 'pulseText 0.8s ease-in-out infinite';
+
+      // try fullscreen (requires user gesture)
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(()=>{ /* ignore */ });
+      } else if (document.documentElement.webkitRequestFullscreen) {
+        document.documentElement.webkitRequestFullscreen();
+      }
+
+      // play beep (some browsers require user gesture; we are inside click handler)
+      try{
+        beep.currentTime = 0;
+        beep.play().catch(()=>{});
+      }catch(e){}
+
+      // vibrate if supported
+      if(navigator.vibrate){
+        // vibration pattern: short pulses
+        navigator.vibrate([200,150,200,150,300]);
+      }
+
+      // change button states
+      activateBtn.style.display='none';
+      stopBtn.style.display='inline-block';
+    }
+
+    function stopWarning(){
+      if(!active) return;
+      active = false;
+      // stop animation
+      wrap.style.animation = 'none';
+      document.getElementById('badge').style.animation = 'none';
+      // revert to muted background
+      wrap.style.background = getComputedStyle(document.documentElement).getPropertyValue('--bg2') || '#330000';
+      // stop vibration
+      if(navigator.vibrate) navigator.vibrate(0);
+      // exit fullscreen if possible
+      if(document.fullscreenElement){
+        document.exitFullscreen().catch(()=>{});
+      } else if(document.webkitFullscreenElement){
+        document.webkitExitFullscreen && document.webkitExitFullscreen();
+      }
+      activateBtn.style.display='inline-block';
+      stopBtn.style.display='none';
+    }
+
+    // Button handlers
+    activateBtn.addEventListener('click', function(){
+      startWarning();
+    });
+
+    stopBtn.addEventListener('click', function(){
+      stopWarning();
+    });
+
+    // allow desktop user to continue to warning if they insist
+    document.getElementById('forceMobileHint').addEventListener('click', function(){
+      intro.style.display='none';
+      warning.style.display='flex';
+    });
+
+    // download/save helper (just opens save dialog for the HTML content)
+    document.getElementById('download').addEventListener('click', function(){
+      const blob = new Blob([document.documentElement.outerHTML], {type: 'text/html'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'warning.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    // optional: auto-start if on mobile and you want it (commented out by default)
+    // if(isMobile()){ startWarning(); }
+  </script>
+</body>
+</html>
